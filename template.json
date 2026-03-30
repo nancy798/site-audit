@@ -1,0 +1,11 @@
+{
+  "template_name": "Сайт кафедри",
+  "sections": [
+    { "code": "about", "title": "Про кафедру", "required": true, "aliases": ["О кафедре", "Про нас"] },
+    { "code": "entrant", "title": "Абітурієнту", "required": true, "aliases": ["Абитуриенту", "Вступнику"] },
+    { "code": "education", "title": "Освітній процес", "required": true, "aliases": ["Образовательный процесс"] },
+    { "code": "science", "title": "Наука", "required": true, "aliases": ["Science", "Research"] },
+    { "code": "students", "title": "Студентський простір", "required": true, "aliases": ["Студенту"] },
+    { "code": "contacts", "title": "Контакти", "required": true, "aliases": ["Контакты", "Contacts"] }
+  ]
+}

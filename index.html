@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Site Audit</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+            background: #f4f6f9;
+            color: #222;
+        }
+        h1 { margin-bottom: 20px; }
+        .row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        input {
+            width: 420px;
+            padding: 10px;
+            font-size: 16px;
+        }
+        button {
+            padding: 10px 18px;
+            font-size: 16px;
+            cursor: pointer;
+            background: #2563eb;
+            color: white;
+            border: none;
+            border-radius: 6px;
+        }
+        button:hover {
+            background: #1d4ed8;
+        }
+        button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+        .small-btn {
+            padding: 6px 12px;
+            font-size: 14px;
+            margin-left: 10px;
+        }
+        .delete-btn {
+            background: #dc2626;
+        }
+        .delete-btn:hover {
+            background: #b91c1c;
+        }
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 16px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+        .issues-box {
+            max-height: 260px;
+            overflow-y: auto;
+            margin-top: 10px;
+            padding-right: 8px;
+        }
+        details summary {
+            cursor: pointer;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .scores {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(120px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .score-box {
+            background: #eef2ff;
+            border-radius: 8px;
+            padding: 12px;
+        }
+        .score-title {
+            font-size: 13px;
+            color: #555;
+        }
+        .score-value {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 6px;
+        }
+        .ok { color: green; }
+        .warn { color: #b45309; }
+        .fail { color: #b91c1c; }
+        pre {
+            white-space: pre-wrap;
+            word-break: break-word;
+            background: #111827;
+            color: #e5e7eb;
+            padding: 14px;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            background: white;
+            table-layout: fixed;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+            vertical-align: top;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        .pages-table th:nth-child(1),
+        .pages-table td:nth-child(1) {
+            width: 38%;
+        }
+        .pages-table th:nth-child(2),
+        .pages-table td:nth-child(2) {
+            width: 8%;
+        }
+        .pages-table th:nth-child(3),
+        .pages-table td:nth-child(3) {
+            width: 27%;
+        }
+        .pages-table th:nth-child(4),
+        .pages-table td:nth-child(4) {
+            width: 27%;
+        }
+        th { background: #f3f4f6; }
+        #status {
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+        .site-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .site-item:last-child {
+            border-bottom: none;
+        }
+        .site-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .site-name {
+            font-weight: bold;
+        }
+        .site-url {
+            color: #555;
+            word-break: break-all;
+        }
+        .site-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .link {
+            color: #2563eb;
+            text-decoration: none;
+        }
+        .link:hover {
+            text-decoration: underline;
+        }
+        .pagination-box {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Перевірка сайту</h1>
+
+    <div class="card">
+        <h3>Список сайтів</h3>
+
+        <div class="row">
+            <input id="siteName" placeholder="Назва сайту" />
+            <input id="siteUrl" placeholder="URL сайту" />
+            <button onclick="addSite()">Додати</button>
+        </div>
+
+        <div id="sitesList"></div>
+    </div>
+
+    <div class="card">
+        <h3>Запуск перевірки</h3>
+
+        <div class="row">
+            <input id="url" placeholder="Введи URL сайту" />
+            <button onclick="audit()">Перевірити</button>
+            <button onclick="exportExcel()">Експорт в Excel</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Історія перевірок</h3>
+        <div id="runsList"></div>
+        <div id="pagination" class="pagination-box"></div>
+    </div>
+
+    <div id="status"></div>
+    <div id="summary"></div>
+    <div id="details"></div>
+
+<script>
+    let currentPage = 1;
+    const pageSize = 5;
+    let allRuns = [];
+
+    function getStatusClass(status) {
+        if (status === "pass") return "ok";
+        if (status === "warning") return "warn";
+        return "fail";
+    }
+
+    function renderChecks(title, checks) {
+        if (!checks || !Array.isArray(checks) || checks.length === 0) {
+            return `<div class="card"><h3>${title}</h3><p>Немає даних</p></div>`;
+        }
+
+        const rows = checks.map(item => `
+            <tr>
+                <td>${item.rule || item.code || ""}</td>
+                <td class="${getStatusClass(item.status || "fail")}">${item.status || "fail"}</td>
+                <td>${item.message || ""}</td>
+            </tr>
+        `).join("");
+
+        return `
+            <div class="card">
+                <h3>${title}</h3>
+                <table>
+                    <tr>
+                        <th>Правило</th>
+                        <th>Статус</th>
+                        <th>Повідомлення</th>
+                    </tr>
+                    ${rows}
+                </table>
+            </div>
+        `;
+    }
+
+    function renderPages(pages) {
+        if (!pages || !Array.isArray(pages) || pages.length === 0) {
+            return `<div class="card"><h3>Знайдені сторінки</h3><p>Немає даних</p></div>`;
+        }
+
+        const rows = pages.map(page => `
+            <tr>
+                <td><a class="link" href="${page.url || '#'}" target="_blank">${page.url || ""}</a></td>
+                <td>${page.status ?? ""}</td>
+                <td>${page.title || ""}</td>
+                <td>${page.h1 || ""}</td>
+            </tr>
+        `).join("");
+
+        return `
+            <div class="card">
+                <h3>Знайдені сторінки</h3>
+                <table class="pages-table">
+                    <tr>
+                        <th>URL</th>
+                        <th>Статус</th>
+                        <th>Title</th>
+                        <th>H1</th>
+                    </tr>
+                    ${rows}
+                </table>
+            </div>
+        `;
+    }
+
+    function renderIssues(issues) {
+        if (!issues || !Array.isArray(issues) || issues.length === 0) {
+            return `
+                <div class="card">
+                    <h3>Проблеми та попередження</h3>
+                    <p class="ok">Проблем не знайдено</p>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="card">
+                <h3>Проблеми та попередження</h3>
+                <details>
+                    <summary>Показати всі проблеми (${issues.length})</summary>
+                    <div class="issues-box">
+                        <ul>${issues.map(i => `<li>${i}</li>`).join("")}</ul>
+                    </div>
+                </details>
+            </div>
+        `;
+    }
+
+    function renderSummary(data, urlFallback = "-") {
+        return `
+            <div class="card">
+                <h2>Результат аудиту</h2>
+                <p><b>URL:</b> ${data.url || urlFallback}</p>
+                <p><b>Шаблон:</b> ${data.template_name || "-"}</p>
+                <p><b>Перевірено сторінок:</b> ${data.pages_scanned ?? 0}</p>
+                <p><b>Рівень:</b> ${data.summary?.level || "-"}</p>
+                <div class="scores">
+                    <div class="score-box">
+                        <div class="score-title">Загальний бал</div>
+                        <div class="score-value">${data.score_total ?? "-"}</div>
+                    </div>
+                    <div class="score-box">
+                        <div class="score-title">Структура</div>
+                        <div class="score-value">${data.score_structure ?? "-"}</div>
+                    </div>
+                    <div class="score-box">
+                        <div class="score-title">Контент</div>
+                        <div class="score-value">${data.score_content ?? "-"}</div>
+                    </div>
+                    <div class="score-box">
+                        <div class="score-title">Технічний стан</div>
+                        <div class="score-value">${data.score_technical ?? "-"}</div>
+                    </div>
+                    <div class="score-box">
+                        <div class="score-title">Продуктивність</div>
+                        <div class="score-value">${data.score_performance ?? "-"}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderAuditResult(data, statusText, urlFallback = "-") {
+        const status = document.getElementById("status");
+        const summary = document.getElementById("summary");
+        const details = document.getElementById("details");
+
+        status.innerText = statusText;
+        summary.innerHTML = renderSummary(data, urlFallback);
+        details.innerHTML =
+        renderIssues(Array.isArray(data.issues) ? data.issues : []) +
+        renderChecks("Перевірка структури", data.structure_checks) +
+        renderChecks("Перевірка контенту", data.content_checks) +
+        renderContentPageDetails(data.content_page_details) +
+        renderChecks("Технічна перевірка", data.technical_checks) +
+        renderChecks("Продуктивність", data.performance_checks) +
+        renderPages(data.pages);
+    }
+
+function renderContentPageDetails(details) {
+    if (!details || !Array.isArray(details) || details.length === 0) {
+        return `
+            <div class="card">
+                <h3>Детальний звіт по сторінках</h3>
+                <p>Немає даних</p>
+            </div>
+        `;
+    }
+
+    const blocks = details.map(item => {
+        const rows = (item.checks || []).map(check => `
+            <tr>
+                <td>${check.rule || ""}</td>
+                <td class="${getStatusClass(check.status || "warning")}">${check.status || ""}</td>
+                <td>${check.message || ""}</td>
+            </tr>
+        `).join("");
+
+        return `
+            <div class="card">
+                <h4>
+                    <a class="link" href="${item.url || '#'}" target="_blank">${item.url || ""}</a>
+                </h4>
+                <p><b>Title:</b> ${item.title || "-"}</p>
+                <p><b>H1:</b> ${item.h1 || "-"}</p>
+                <p><b>Тип сторінки:</b> ${item.page_type || "-"}</p>
+
+                <table>
+                    <tr>
+                        <th>Правило</th>
+                        <th>Статус</th>
+                        <th>Повідомлення</th>
+                    </tr>
+                    ${rows}
+                </table>
+            </div>
+        `;
+    }).join("");
+
+    return `
+        <div class="card">
+            <h3>Детальний звіт по сторінках</h3>
+            <details>
+                <summary>Показати деталі (${details.length})</summary>
+                ${blocks}
+            </details>
+        </div>
+    `;
+}
+
+    function renderHistory(history) {
+        const list = document.getElementById("runsList");
+        const pagination = document.getElementById("pagination");
+
+        if (!history || !Array.isArray(history) || history.length === 0) {
+            list.innerHTML = "<p>Історія перевірок порожня</p>";
+            pagination.innerHTML = "";
+            return;
+        }
+
+        const totalPages = Math.ceil(history.length / pageSize);
+        if (currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+        if (currentPage < 1) {
+            currentPage = 1;
+        }
+
+        const start = (currentPage - 1) * pageSize;
+        const pageItems = history.slice(start, start + pageSize);
+
+        const rows = pageItems.map(run => `
+            <tr>
+                <td>${run.started_at || ""}</td>
+                <td>
+                    <a class="link" href="${run.url || '#'}" target="_blank">
+                        ${run.url || ""}
+                    </a>
+                </td>
+                <td>${run.status || ""}</td>
+                <td>${run.pages_scanned ?? 0}</td>
+                <td>${run.score_total ?? 0}</td>
+                <td>${run.level || "-"}</td>
+                <td>${run.issues_count ?? 0}</td>
+                <td>
+                    <button class="small-btn" onclick="openRun('${run.id}')">Відкрити</button>
+                </td>
+            </tr>
+        `).join("");
+
+        list.innerHTML = `
+            <table>
+                <tr>
+                    <th>Дата</th>
+                    <th>URL</th>
+                    <th>Статус</th>
+                    <th>Сторінки</th>
+                    <th>Загальний бал</th>
+                    <th>Рівень</th>
+                    <th>Проблем</th>
+                    <th>Дія</th>
+                </tr>
+                ${rows}
+            </table>
+        `;
+
+        pagination.innerHTML = `
+            <button onclick="changePage(-1)" ${currentPage === 1 ? "disabled" : ""}>⬅</button>
+            <span>Сторінка ${currentPage} / ${totalPages}</span>
+            <button onclick="changePage(1)" ${currentPage === totalPages ? "disabled" : ""}>➡</button>
+        `;
+    }
+
+    function changePage(step) {
+        currentPage += step;
+        renderHistory(allRuns);
+    }
+
+    async function loadSites() {
+        const list = document.getElementById("sitesList");
+        list.innerHTML = "<p>Завантаження...</p>";
+
+        try {
+            const res = await fetch("/sites");
+            const sites = await res.json();
+
+            if (!sites || !Array.isArray(sites) || sites.length === 0) {
+                list.innerHTML = "<p>Немає сайтів</p>";
+                return;
+            }
+
+            list.innerHTML = sites.map(site => `
+                <div class="site-item">
+                    <div class="site-meta">
+                        <div class="site-name">${site.name || "Без назви"}</div>
+                        <div class="site-url">
+                            <a class="link" href="${site.url || '#'}" target="_blank">${site.url || ""}</a>
+                        </div>
+                    </div>
+                    <div class="site-actions">
+                        <button class="small-btn" onclick="auditFromList('${(site.url || "").replace(/'/g, "\\'")}')">Перевірити</button>
+                        <button class="small-btn delete-btn" onclick="deleteSite('${(site.url || "").replace(/'/g, "\\'")}')">Удалить</button>
+                    </div>
+                </div>
+            `).join("");
+        } catch (error) {
+            list.innerHTML = `<p class="fail">Помилка завантаження списку сайтів: ${error.toString()}</p>`;
+        }
+    }
+
+    async function loadRuns() {
+        const list = document.getElementById("runsList");
+        list.innerHTML = "<p>Завантаження...</p>";
+
+        try {
+            const res = await fetch("/runs");
+            const runs = await res.json();
+
+            if (!runs || !Array.isArray(runs)) {
+                list.innerHTML = "<p>Історія перевірок порожня</p>";
+                document.getElementById("pagination").innerHTML = "";
+                return;
+            }
+
+            allRuns = runs;
+            renderHistory(allRuns);
+        } catch (error) {
+            list.innerHTML = `<p class="fail">Помилка завантаження історії: ${error.toString()}</p>`;
+            document.getElementById("pagination").innerHTML = "";
+        }
+    }
+
+    async function addSite() {
+        const nameInput = document.getElementById("siteName");
+        const urlInput = document.getElementById("siteUrl");
+
+        const name = nameInput.value.trim();
+        const url = urlInput.value.trim();
+
+        if (!name || !url) {
+            alert("Введи назву і URL сайту");
+            return;
+        }
+
+        try {
+            const res = await fetch("/add-site", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ name, url })
+            });
+
+            const data = await res.json();
+
+            if (data.error) {
+                alert("Помилка: " + data.error);
+                return;
+            }
+
+            nameInput.value = "";
+            urlInput.value = "";
+            loadSites();
+        } catch (error) {
+            alert("Помилка додавання сайту: " + error.toString());
+        }
+    }
+
+    async function deleteSite(url) {
+        const confirmed = confirm("Удалить сайт зі списку?");
+        if (!confirmed) return;
+
+        try {
+            const res = await fetch("/delete-site?url=" + encodeURIComponent(url), {
+                method: "DELETE"
+            });
+
+            const data = await res.json();
+
+            if (data.error) {
+                alert("Помилка: " + data.error);
+                return;
+            }
+
+            loadSites();
+        } catch (error) {
+            alert("Помилка видалення сайту: " + error.toString());
+        }
+    }
+
+    function auditFromList(url) {
+        document.getElementById("url").value = url;
+        audit();
+    }
+
+    async function audit() {
+        const url = document.getElementById("url").value.trim();
+        const status = document.getElementById("status");
+        const summary = document.getElementById("summary");
+        const details = document.getElementById("details");
+
+        if (!url) {
+            status.innerText = "Введи URL сайту";
+            return;
+        }
+
+        status.innerText = "Йде перевірка...";
+        summary.innerHTML = "";
+        details.innerHTML = "";
+
+        try {
+            const res = await fetch("/audit?url=" + encodeURIComponent(url), {
+                method: "POST"
+            });
+
+            const data = await res.json();
+
+            if (data.error) {
+                status.innerText = "Помилка аудиту";
+                details.innerHTML = `<pre>${data.error}</pre>`;
+                loadRuns();
+                return;
+            }
+
+            renderAuditResult(data, "Перевірку завершено", url);
+            loadRuns();
+        } catch (error) {
+            status.innerText = "Помилка з'єднання";
+            details.innerHTML = `<pre>${error.toString()}</pre>`;
+            loadRuns();
+        }
+    }
+
+    async function exportExcel() {
+        const url = document.getElementById("url").value.trim();
+
+        if (!url) {
+            alert("Введи URL сайту");
+            return;
+        }
+
+        try {
+            const res = await fetch("/export-excel?url=" + encodeURIComponent(url), {
+                method: "POST"
+            });
+
+            const data = await res.json();
+
+            if (data.error) {
+                alert("Помилка: " + data.error);
+                return;
+            }
+
+            window.open(data.download_url, "_blank");
+        } catch (error) {
+            alert("Помилка: " + error.toString());
+        }
+    }
+
+    async function openRun(runId) {
+        const status = document.getElementById("status");
+        const summary = document.getElementById("summary");
+        const details = document.getElementById("details");
+
+        status.innerText = "Завантаження з історії...";
+        summary.innerHTML = "";
+        details.innerHTML = "";
+
+        try {
+            const res = await fetch("/runs/" + encodeURIComponent(runId));
+            const data = await res.json();
+
+            if (data.error) {
+                status.innerText = "Помилка";
+                details.innerHTML = `<pre>${data.error}</pre>`;
+                return;
+            }
+
+            renderAuditResult(data, "Результат завантажено з історії", data.url || "-");
+        } catch (error) {
+            status.innerText = "Помилка";
+            details.innerHTML = `<pre>${error.toString()}</pre>`;
+        }
+    }
+
+    loadSites();
+    loadRuns();
+</script>
+</body>
+</html>
